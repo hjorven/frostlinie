@@ -25,6 +25,7 @@ const el = {
   missionList: $('#mission-list'),
   missionDetail: $('#mission-detail'),
   completionCount: $('#completion-count'),
+  consoleProgress: $('#console-progress'),
   gameKicker: $('#game-kicker'),
   gameTitle: $('#game-title'),
   gameSector: $('#game-sector'),
@@ -53,7 +54,6 @@ const el = {
   objectiveCount: $('#objective-count'),
   objectiveNote: $('#objective-note'),
   logList: $('#log-list'),
-  footerStatus: $('#footer-status'),
   toast: $('#toast'),
   overlayRoot: $('#overlay-root'),
 };
@@ -125,6 +125,7 @@ function showScreen(name) {
 function renderMenu() {
   const completed = MISSIONS.filter((m) => Boolean(bestOf(m.id, progress))).length;
   el.completionCount.textContent = `${pad(completed)} / ${pad(MISSIONS.length)}`;
+  el.consoleProgress.setAttribute('aria-label', `${completed} von ${MISSIONS.length} Einsätzen gesichert`);
 
   if (!selectedMissionId || !missionById(selectedMissionId) || !missionIsUnlocked(missionById(selectedMissionId))) {
     const firstOpen = MISSIONS.find((m) => missionIsUnlocked(m));
@@ -135,30 +136,21 @@ function renderMenu() {
     const locked = !missionIsUnlocked(mission);
     const done = bestOf(mission.id, progress);
     const selected = mission.id === selectedMissionId;
-    const difficulty = `${'◆'.repeat(mission.difficulty)}<span class="dim">${'◇'.repeat(3 - mission.difficulty)}</span>`;
-    const status = done
-      ? `<span class="open">GESICHERT</span><span>${pad(done)} RUNDEN</span>`
-      : locked
-        ? '<span class="lock">GESPERRT</span>'
-        : '<span class="open">BEREIT</span>';
+    const state = done ? `gesichert in ${done} Runden` : locked ? 'gesperrt' : 'bereit';
     return `
       <button class="mission-card${selected ? ' is-selected' : ''}${locked ? ' is-locked' : ''}${done ? ' is-done' : ''}"
-        type="button" data-mission="${escapeHtml(mission.id)}" aria-pressed="${selected}">
+        type="button" data-mission="${escapeHtml(mission.id)}" aria-pressed="${selected}"
+        aria-label="Einsatz ${escapeHtml(mission.number)}: ${escapeHtml(mission.name)}, ${state}">
         <span class="mission-no">${escapeHtml(mission.number)}</span>
         <span class="mission-card-main">
           <strong>${escapeHtml(mission.name)}</strong>
-          <small>${escapeHtml(mission.sector)}</small>
         </span>
-        <span class="mission-card-side">
-          <span class="difficulty" aria-label="Schwierigkeit ${escapeHtml(DIFFICULTY[mission.difficulty])}">${difficulty}</span>
-          ${status}
-        </span>
+        <span class="mission-card-state" aria-hidden="true"></span>
       </button>`;
   }).join('');
 
   renderMissionDetail();
   renderTopbar('menu');
-  el.footerStatus.textContent = completed === MISSIONS.length ? 'ALLE SEKTOREN GESICHERT' : 'SYSTEM BEREIT';
   document.title = 'FROSTLINIE – Taktisches Rundengefecht';
 }
 
@@ -170,24 +162,14 @@ function renderMissionDetail() {
   }
   const locked = !missionIsUnlocked(mission);
   const best = bestOf(mission.id, progress);
-  const squad = mission.players.map((slot) => {
-    const type = unitType(slot.type);
-    return `<span class="squad-chip"><i></i>${escapeHtml(type.callsign)}</span>`;
-  }).join('');
   const enemyCount = `${mission.enemies.length}${mission.waves ? '+' : ''}`;
   const buttonLabel = locked ? 'GESPERRT' : best ? 'ERNEUT STARTEN' : 'EINSATZ BEGINNEN';
 
   el.missionDetail.innerHTML = `
-    <p class="detail-kicker">${escapeHtml(mission.number)} // ${escapeHtml(mission.sector)}</p>
-    <h2>${escapeHtml(mission.name)}</h2>
-    <p class="detail-brief">${escapeHtml(mission.brief)}</p>
-    <div class="detail-grid">
-      <div><span>ZIEL</span><strong>${escapeHtml(mission.objective.label)}</strong></div>
-      <div><span>STUFE</span><strong>${escapeHtml(DIFFICULTY[mission.difficulty])}</strong></div>
-      <div><span>GEGNER</span><strong>${escapeHtml(enemyCount)}</strong></div>
-      <div><span>BESTZEIT</span><strong>${best ? `${pad(best)} RUNDEN` : '—'}</strong></div>
-    </div>
-    <div class="squad-preview" aria-label="Eigener Trupp">${squad}</div>
+    <p class="detail-summary">
+      <span class="detail-objective">${escapeHtml(mission.objective.label)}</span>
+      <span class="detail-meta">${escapeHtml(enemyCount)} GEGNER · ${escapeHtml(DIFFICULTY[mission.difficulty])}</span>
+    </p>
     <button class="btn btn-primary mission-start" id="mission-start" type="button" ${locked ? 'disabled' : ''}>
       ${buttonLabel}
     </button>`;

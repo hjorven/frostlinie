@@ -43,13 +43,9 @@
       <section class="screen screen-menu" id="screen-menu" aria-labelledby="menu-title">
         <div class="menu-grid">
           <div class="menu-copy">
-            <p class="eyebrow"><span class="signal-dot"></span> POLARIS 9 // NOTRUF 04:17</p>
+            <p class="eyebrow"><span class="signal-dot"></span> POLARIS 9</p>
             <h1 class="wordmark" id="menu-title" tabindex="-1">FROST<span>LINIE</span></h1>
-            <p class="lead">Drei Sektoren. Ein Funkspruch. Keine Verstärkung.</p>
-            <p class="menu-text">
-              Die Polarstation schweigt seit vierzehn Stunden. Ein Bergungstrupp geht
-              durch die Laderampe. Was ihn erwartet, ist kein technischer Defekt.
-            </p>
+            <p class="lead">Drei Sektoren. Keine Verstärkung.</p>
 
             <div class="hero-actions">
               <button class="btn btn-primary btn-large" id="quick-start" type="button">
@@ -58,36 +54,18 @@
               </button>
               <button class="btn btn-quiet btn-large" id="menu-help" type="button">Anleitung</button>
             </div>
-
-            <div class="hero-readout" aria-label="Spielumfang">
-              <div><span>SEKTOREN</span><strong>03</strong></div>
-              <div><span>TRUPP</span><strong>03</strong></div>
-              <div><span>AKTIONEN</span><strong>02</strong></div>
-              <div><span>MODUS</span><strong>RUNDE</strong></div>
-            </div>
           </div>
 
           <aside class="mission-console framed" aria-labelledby="mission-console-title">
             <div class="console-head">
-              <div>
-                <p class="eyebrow">EINSATZAKTE</p>
-                <h2 id="mission-console-title">Lagebild</h2>
-              </div>
-              <div class="console-progress">
+              <h2 id="mission-console-title">Einsatzakte</h2>
+              <div class="console-progress" id="console-progress" aria-live="polite">
                 <span id="completion-count">0 / 3</span>
-                <small>GESICHERT</small>
               </div>
             </div>
 
             <div class="mission-list" id="mission-list"></div>
             <div class="mission-detail" id="mission-detail"></div>
-
-            <div class="console-foot">
-              <span class="signal-dot"></span>
-              <span>FUNKSTILLE AN ALLEN SEKTOREN</span>
-              <span class="console-foot-line"></span>
-              <span>FROSTLINIE 1.0</span>
-            </div>
           </aside>
         </div>
       </section>
@@ -194,14 +172,6 @@
         </div>
       </section>
     </main>
-
-    <footer class="footer">
-      <span>FROSTLINIE // POLARIS 9</span>
-      <span class="footer-rule"></span>
-      <span>2D-RUNDENTAKTIK</span>
-      <span class="footer-spacer"></span>
-      <span id="footer-status">SYSTEM BEREIT</span>
-    </footer>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
