@@ -1,4 +1,9 @@
 node_modules/
-shots/
+dist/
+.wrangler/
 .DS_Store
+shots/
 supabase/.temp/
+.env
+.env.*
+!.env.example

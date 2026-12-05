@@ -1,114 +1,217 @@
-import { test } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialState, groupsOf, compareId, patchCell, cellKeys, getCell } from '../js/state.js';
-import { UNIT_TYPES } from '../js/config/units.js';
-import { FACTIONS } from '../js/config/factions.js';
-import { NAMES } from '../js/config/names.js';
-import { MAP, SCENARIO } from './fixtures/scenario.js';
+import { parseMap } from '../js/core/maps.js';
+import { MISSIONS, missionById } from '../js/core/missions.js';
+import {
+  aliveUnits, canUseSpecial, checkOutcome, createGame, finishEnemyTurn, isMarked,
+  moveUnit, resolveAttack, resolveEmp, resolveMark, setHunker, setOverwatch,
+  spawnWave, startEnemyTurn, unitAt,
+} from '../js/core/state.js';
+import { chooseAction } from '../js/core/ai.js';
+import { createRng } from '../js/core/rng.js';
 
-test('Anfangszustand ist reines JSON und deterministisch', () => {
-  const s1 = createInitialState(MAP, SCENARIO, 42);
-  const s2 = createInitialState(MAP, SCENARIO, 42);
-  assert.deepEqual(s1, s2);
-  assert.deepEqual(JSON.parse(JSON.stringify(s1)), s1);
-  assert.notDeepEqual(createInitialState(MAP, SCENARIO, 43).groups.map((g) => g.leader), s1.groups.map((g) => g.leader));
+const OPEN = [
+  '#####',
+  '#...#',
+  '#...#',
+  '#...#',
+  '#####',
+];
+
+function mission(rows = OPEN, players = [{ type: 'guard', x: 1, y: 1 }], enemies = [{ type: 'needle', x: 2, y: 1 }], extra = {}) {
+  return {
+    id: 'test', name: 'Test', map: parseMap(rows, 'test'),
+    objective: { type: 'eliminate', label: 'Alle', short: 'Feinde:' },
+    players, enemies, seed: 1, ...extra,
+  };
+}
+
+test('Spiel wird mit allen Einheiten angelegt', () => {
+  const state = createGame(mission());
+  assert.equal(state.units.length, 2);
+  assert.equal(state.round, 1);
+  assert.equal(state.phase, 'player');
+  assert.equal(state.units[0].ap, 2);
+  assert.equal(state.objective.progress, 0);
 });
 
-test('Anfangszustand hat alle Pflichtfelder', () => {
-  const s = createInitialState(MAP, SCENARIO, 7);
-  assert.equal(s.turn, 1);
-  assert.equal(s.turnKind, 'position');
-  assert.equal(s.night, false);
-  assert.deepEqual(s.map, { id: 'test', width: 24, height: 12 });
-  assert.equal(s.sides.a.faction, 'kaldern');
-  assert.equal(s.sides.b.faction, 'morrow');
-  for (const k of ['ammo', 'food', 'material']) assert.ok(s.sides.a.supplies[k] > 0);
-  assert.ok(s.weather.kind);
-  assert.deepEqual(s.groups.map((g) => g.id), ['a01', 'a02', 'a03', 'b01', 'b02']);
-  for (const g of s.groups) {
-    assert.ok(g.strength >= 1 && g.strength <= g.size);
-    assert.ok(g.experience >= 0 && g.experience <= 4);
-    assert.ok(g.leader.name.includes(' ') && g.leader.home);
-    assert.ok(Number.isInteger(g.pos.x));
-  }
+test('Angriff trifft, tötet und zählt', () => {
+  const state = createGame(mission());
+  const attacker = state.units.find((u) => u.side === 'player');
+  const target = state.units.find((u) => u.side === 'enemy');
+  const res = resolveAttack(state, attacker, target, createRng(1));
+  assert.equal(res.ok, true);
+  assert.equal(res.hit, true);
+  assert.equal(target.alive, false);
+  assert.equal(state.stats.shots, 1);
+  assert.equal(state.stats.kills, 1);
+  assert.equal(attacker.ap, 1);
 });
 
-test('Gruppenfuehrer: keine Doppelten pro Seite, Hauptfiguren nie zufaellig, Namen passen zur Fraktion', () => {
-  const many = { id: 'viele', sides: {
-    a: { faction: 'kaldern', groups: Array.from({ length: 40 }, (_, i) => ({ type: 'rifles', pos: { x: 1, y: i % 12 } })) },
-    b: { faction: 'morrow', groups: Array.from({ length: 40 }, (_, i) => ({ type: 'rifles', pos: { x: 22, y: i % 12 } })) },
-  } };
-  for (let seed = 1; seed < 6; seed++) {
-    const s = createInitialState(MAP, many, seed);
-    for (const side of ['a', 'b']) {
-      const names = groupsOf(s, side).map((g) => g.leader.name);
-      assert.equal(new Set(names).size, names.length);
-      const pool = NAMES[side === 'a' ? 'kaldern' : 'morrow'];
-      for (const n of names) {
-        assert.ok(!pool.reserved.includes(n), n);
-        assert.ok(pool.first.includes(n.split(' ')[0]), n);
+test('Angriff kann danebengehen', () => {
+  const state = createGame(mission());
+  const attacker = state.units.find((u) => u.side === 'player');
+  const target = state.units.find((u) => u.side === 'enemy');
+  const res = resolveAttack(state, attacker, target, () => 0.999);
+  assert.equal(res.hit, false);
+  assert.equal(target.alive, true);
+  assert.equal(state.stats.hits, 0);
+});
+
+test('keine Sichtlinie heißt kein Schuss', () => {
+  const rows = [
+    '#####',
+    '#.#.#',
+    '#.#.#',
+    '#...#',
+    '#####',
+  ];
+  const state = createGame(mission(rows, [{ type: 'guard', x: 1, y: 1 }], [{ type: 'needle', x: 3, y: 1 }]));
+  const attacker = state.units[0];
+  const target = state.units[1];
+  const res = resolveAttack(state, attacker, target, () => 0);
+  assert.equal(res.ok, false);
+  assert.match(res.reason, /Sichtlinie/);
+});
+
+test('Störstoß ignoriert Panzerung und legt lahm', () => {
+  const state = createGame(mission(OPEN, [{ type: 'tech', x: 1, y: 1 }], [{ type: 'boss', x: 2, y: 1 }]));
+  const tech = state.units[0];
+  const boss = state.units[1];
+  const res = resolveEmp(state, tech, boss);
+  assert.equal(res.ok, true);
+  assert.equal(boss.hp, 8);
+  assert.equal(boss.stunned, true);
+  assert.equal(tech.ap, 1);
+  assert.equal(canUseSpecial(state, tech, boss), false, 'Cooldown');
+  state.round = 3;
+  tech.ap = 2;
+  assert.equal(canUseSpecial(state, tech, boss), true);
+});
+
+test('Zielmarke gilt zwei Runden', () => {
+  const state = createGame(mission(OPEN, [{ type: 'scout', x: 1, y: 1 }], [{ type: 'drone', x: 3, y: 1 }]));
+  const scout = state.units[0];
+  const drone = state.units[1];
+  const res = resolveMark(state, scout, drone);
+  assert.equal(res.ok, true);
+  assert.equal(isMarked(state, drone), true);
+  state.round = 2;
+  assert.equal(isMarked(state, drone), true);
+  state.round = 3;
+  assert.equal(isMarked(state, drone), false);
+});
+
+test('Deckungsfeuer und Stellung halten kosten den Zug', () => {
+  const state = createGame(mission());
+  const unit = state.units[0];
+  assert.equal(setOverwatch(state, unit), true);
+  assert.equal(unit.overwatch, true);
+  assert.equal(unit.ap, 0);
+  unit.ap = 2;
+  assert.equal(setHunker(state, unit), true);
+  assert.equal(unit.hunkered, true);
+  assert.equal(unit.ap, 0);
+});
+
+test('Bewegung kostet eine Aktion und blockiert Felder', () => {
+  const state = createGame(mission());
+  const unit = state.units[0];
+  assert.equal(moveUnit(state, unit, 2, 1), false, 'besetzt');
+  assert.equal(moveUnit(state, unit, 1, 2), true);
+  assert.equal(unit.ap, 1);
+  assert.equal(unitAt(state, 1, 2), unit);
+});
+
+test('Sieg und Niederlage werden erkannt', () => {
+  const state = createGame(mission());
+  const enemy = state.units.find((u) => u.side === 'enemy');
+  enemy.alive = false;
+  assert.equal(checkOutcome(state), 'won');
+
+  const state2 = createGame(mission());
+  for (const u of aliveUnits(state2, 'player')) u.alive = false;
+  assert.equal(checkOutcome(state2), 'lost');
+});
+
+test('Datenkern wird drei Runden gehalten', () => {
+  const m = missionById('funkstille');
+  const state = createGame(m);
+  const tile = m.objective.tile;
+  state.units.find((u) => u.side === 'player').x = tile.x;
+  state.units.find((u) => u.side === 'player').y = tile.y;
+  state.round = 1;
+  assert.equal(finishEnemyTurn(state), null);
+  assert.equal(state.objective.progress, 1);
+  state.units.find((u) => u.side === 'player').x = tile.x;
+  state.units.find((u) => u.side === 'player').y = tile.y;
+  assert.equal(finishEnemyTurn(state), null);
+  assert.equal(state.objective.progress, 2);
+  state.units.find((u) => u.side === 'player').x = tile.x;
+  state.units.find((u) => u.side === 'player').y = tile.y;
+  assert.equal(finishEnemyTurn(state), 'won');
+});
+
+test('Wellen rücken nur in den vorgesehenen Runden nach', () => {
+  const state = createGame(missionById('funkstille'));
+  state.round = 1;
+  assert.equal(spawnWave(state, missionById('funkstille')).length, 0);
+  state.round = 2;
+  assert.equal(spawnWave(state, missionById('funkstille')).length, 1);
+  state.round = 3;
+  assert.equal(spawnWave(state, missionById('funkstille')).length, 1);
+  state.round = 4;
+  assert.equal(spawnWave(state, missionById('funkstille')).length, 1);
+  state.round = 5;
+  assert.equal(spawnWave(state, missionById('funkstille')).length, 0);
+  const labels = state.units.filter((u) => u.side === 'enemy').map((u) => u.label);
+  assert.equal(new Set(labels).size, labels.length, 'Namen doppelt: ' + labels.join(', '));
+});
+
+test('KI greift an, wenn ein Ziel in Reichweite ist', () => {
+  const state = createGame(mission());
+  const enemy = state.units.find((u) => u.side === 'enemy');
+  const action = chooseAction(state, enemy);
+  assert.equal(action.type, 'attack');
+});
+
+test('KI bewegt sich auf einen entfernten Spieler zu', () => {
+  const state = createGame(mission(OPEN, [{ type: 'guard', x: 1, y: 1 }], [{ type: 'drone', x: 3, y: 3 }]));
+  const enemy = state.units.find((u) => u.side === 'enemy');
+  const before = Math.max(Math.abs(enemy.x - 1), Math.abs(enemy.y - 1));
+  const action = chooseAction(state, enemy);
+  assert.equal(action.type, 'move');
+  assert.ok(action.path.length > 1);
+  const dest = action.path[action.path.length - 1];
+  assert.ok(Math.max(Math.abs(dest.x - 1), Math.abs(dest.y - 1)) < before);
+});
+
+test('Gegnerrunde läuft ohne Endlosschleife', () => {
+  const state = createGame(MISSIONS[0]);
+  const rng = createRng(7);
+  for (let r = 0; r < 20; r++) {
+    if (state.phase !== 'player') break;
+    startEnemyTurn(state);
+    const ids = state.units.filter((u) => u.alive && u.side === 'enemy').map((u) => u.id);
+    for (const id of ids) {
+      const unit = state.units.find((u) => u.id === id);
+      if (!unit || !unit.alive) continue;
+      if (unit.stunned) { unit.stunned = false; unit.ap = 0; continue; }
+      let guard = 0;
+      while (unit.alive && unit.ap > 0 && guard++ < 4) {
+        const action = chooseAction(state, unit);
+        if (!action || action.type === 'wait') break;
+        if (action.type === 'attack') {
+          const target = state.units.find((u) => u.id === action.targetId);
+          resolveAttack(state, unit, target, rng);
+        } else if (action.type === 'move') {
+          moveUnit(state, unit, action.x, action.y);
+        }
       }
     }
+    const outcome = checkOutcome(state);
+    if (outcome) break;
+    finishEnemyTurn(state);
   }
-});
-
-test('Morrow-Gruppen sind groesser als Kaldern-Gruppen (Plan 2.2)', () => {
-  const sc = { id: 'x', sides: {
-    a: { faction: 'kaldern', groups: Array.from({ length: 30 }, () => ({ type: 'rifles', pos: { x: 0, y: 0 } })) },
-    b: { faction: 'morrow', groups: Array.from({ length: 30 }, () => ({ type: 'rifles', pos: { x: 0, y: 0 } })) },
-  } };
-  const s = createInitialState(MAP, sc, 3);
-  const avg = (side) => groupsOf(s, side).reduce((t, g) => t + g.strength, 0) / 30;
-  assert.ok(avg('b') > avg('a'));
-});
-
-test('Szenariofehler werden frueh gemeldet', () => {
-  assert.throws(() => createInitialState(MAP, { sides: { a: SCENARIO.sides.a } }, 1));
-  const bad = structuredClone(SCENARIO);
-  bad.sides.a.groups[0].pos = { x: 99, y: 0 };
-  assert.throws(() => createInitialState(MAP, bad, 1), /ausserhalb/);
-  const typo = structuredClone(SCENARIO);
-  typo.sides.a.groups[0].type = 'kavallerie';
-  assert.throws(() => createInitialState(MAP, typo, 1), /Einheitentyp/);
-});
-
-test('ID-Vergleich ohne Locale, Feldzustand sortiert', () => {
-  assert.deepEqual(['b02', 'a10', 'a02'].sort(compareId), ['a02', 'a10', 'b02']);
-  const s = createInitialState(MAP, SCENARIO, 1);
-  patchCell(s, 5, 3, { crater: 1 });
-  patchCell(s, 2, 1, { trench: 1 });
-  patchCell(s, 5, 3, { mud: 2 });
-  assert.deepEqual(cellKeys(s), ['2,1', '5,3']);
-  assert.deepEqual(getCell(s, 5, 3), { crater: 1, mud: 2 });
-  assert.equal(getCell(s, 0, 0), null);
-});
-
-test('Konfiguration: Release-1.0-Einheiten befuellt, spaetere vorbereitet', () => {
-  const on = Object.values(UNIT_TYPES).filter((u) => u.enabled).map((u) => u.id).sort();
-  assert.deepEqual(on, ['fieldgun', 'flamethrowers', 'listeners', 'medics', 'mg', 'mortar', 'observers', 'pioneers', 'rifles', 'runners', 'snipers', 'stormtroops', 'tank']);
-  for (const u of Object.values(UNIT_TYPES)) {
-    // 1.2: Akt 2 (P23), 1.3: Akt 3 (P24; der Flieger ist keine Gruppe, sondern ein Mittel der Seite), 1.4: Akt 4 (P26)
-    assert.equal(u.enabled, u.release === '1.0' || u.release === '1.2' || u.release === '1.4' || (u.release === '1.3' && u.id !== 'plane'), u.id);
-    for (const k of ['range', 'shots', 'suppressionPerShot', 'digRate', 'speed']) assert.equal(typeof u[k], 'number', u.id + '.' + k);
-    assert.ok(u.size[0] <= u.size[1]);
-  }
-  assert.ok(FACTIONS.kaldern.artillery.spread < FACTIONS.morrow.artillery.spread);
-  assert.ok(FACTIONS.morrow.replacements.speed > FACTIONS.kaldern.replacements.speed);
-});
-
-test('Nachnamen sind pro Seite eindeutig, solange die Liste reicht', () => {
-  const s = createInitialState(MAP, SCENARIO, 42);
-  const sur = groupsOf(s, 'a').map((g) => g.leader.name.split(' ').slice(1).join(' '));
-  assert.equal(new Set(sur).size, sur.length);
-});
-
-test('P27: feste Gruppenfuehrer im Szenario teilen ihren Nachnamen mit keinem gezogenen', () => {
-  const map = { id: 't', width: 20, height: 10 };
-  const fixed = { name: 'Wiebke Albers', home: 'Fennhusen' };
-  for (let seed = 1; seed <= 60; seed++) {
-    const groups = Array.from({ length: 7 }, (_, i) => ({ type: 'rifles', pos: { x: i, y: 1 }, ...(i === 6 ? { leader: fixed } : {}) }));
-    const st = createInitialState(map, { sides: { a: { faction: 'kaldern', groups }, b: { faction: 'morrow', groups: [] } } }, seed);
-    const last = st.groups.filter((g) => g.side === 'a').map((g) => g.leader.name.split(' ').slice(1).join(' '));
-    assert.equal(new Set(last).size, last.length, `Seed ${seed}: ${last.join(', ')}`);
-  }
+  assert.ok(state.phase === 'won' || state.phase === 'lost', 'Partie muss enden, Phase: ' + state.phase);
 });

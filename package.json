@@ -1,13 +1,18 @@
 {
-  "name": "lehmfront",
-  "version": "1.8.0",
+  "name": "frostlinie",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Taktisches Grabenkriegsspiel in 2D fuer den Browser",
+  "description": "FROSTLINIE – kompaktes 2D-Rundentaktik-Gefecht auf Polarstation Polaris 9.",
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
     "serve": "node tools/serve.mjs 8080",
-    "shot": "node tools/shot.mjs",
-    "check": "node --test \"test/**/*.test.js\" && node tools/shot.mjs --check"
+    "dev": "npm run serve",
+    "build": "node tools/build.mjs",
+    "deploy": "npm run build && npx wrangler pages deploy dist --project-name frostlinie --branch main",
+    "check": "npm test && npm run build"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

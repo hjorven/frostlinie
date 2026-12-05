@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Frostlinie">
+  <path d="M32 4 58 19v26L32 60 6 45V19Z" stroke="#9fe8ff" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M32 11v42M13.6 21.5l36.8 21M13.6 42.5l36.8-21" stroke="#d9f7ff" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="7" stroke="#ffc46b" stroke-width="2.2"/>
+  <circle cx="32" cy="32" r="2.4" fill="#ffc46b"/>
+</svg>
