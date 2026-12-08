@@ -71,7 +71,7 @@ test('keine Sichtlinie heißt kein Schuss', () => {
   const target = state.units[1];
   const res = resolveAttack(state, attacker, target, () => 0);
   assert.equal(res.ok, false);
-  assert.match(res.reason, /Sichtlinie/);
+  assert.match(res.reason, /Sichtlinie|line of sight/);
 });
 
 test('Störstoß ignoriert Panzerung und legt lahm', () => {

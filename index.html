@@ -1,39 +1,39 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#041018">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="FROSTLINIE: kompaktes 2D-Rundentaktik-Gefecht auf der Polarstation Polaris 9.">
-  <title>FROSTLINIE – Taktisches Rundengefecht</title>
+  <meta name="description" content="FROSTLINIE: compact 2D turn-based tactics on polar station Polaris 9.">
+  <title>FROSTLINIE – Tactical Turn-Based Combat</title>
   <link rel="icon" href="assets/brand/frostlinie-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-screen="menu">
-  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
 
   <div class="app-shell">
     <header class="topbar">
-      <button class="brand" id="brand-home" type="button" aria-label="FROSTLINIE – zur Einsatzakte">
+      <button class="brand" id="brand-home" type="button" aria-label="FROSTLINIE – back to the mission file" data-i18n-aria="brand.aria">
         <img class="brand-mark" src="assets/brand/frostlinie-mark.svg" alt="">
         <span class="brand-copy">
           <strong>FROSTLINIE</strong>
-          <small>TAKTISCHE EINSATZLEITUNG</small>
+          <small data-i18n="brand.sub">TACTICAL COMMAND</small>
         </span>
       </button>
 
       <div class="topbar-center" id="topbar-center" aria-live="polite">
         <span class="topbar-kicker">POLARIS 9</span>
         <span class="topbar-rule"></span>
-        <span class="topbar-status">VERBINDUNG INSTABIL</span>
+        <span class="topbar-status" data-i18n="topbar.unstable">CONNECTION UNSTABLE</span>
       </div>
 
-      <div class="topbar-actions" aria-label="Spieloptionen">
-        <button class="icon-btn" id="help-open" type="button" aria-label="Anleitung öffnen" title="Anleitung">
+      <div class="topbar-actions" aria-label="Game options" data-i18n-aria="topbar.options">
+        <button class="icon-btn" id="help-open" type="button" aria-label="Open manual" title="Manual" data-i18n-aria="help.aria" data-i18n-title="help.title">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.7"/><path d="M12 16.8h.01"/></svg>
         </button>
-        <button class="icon-btn" id="settings-open" type="button" aria-label="Einstellungen öffnen" title="Einstellungen">
+        <button class="icon-btn" id="settings-open" type="button" aria-label="Open settings" title="Settings" data-i18n-aria="settings.aria" data-i18n-title="settings.title">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
         </button>
       </div>
@@ -45,20 +45,20 @@
           <div class="menu-copy">
             <p class="eyebrow"><span class="signal-dot"></span> POLARIS 9</p>
             <h1 class="wordmark" id="menu-title" tabindex="-1">FROST<span>LINIE</span></h1>
-            <p class="lead">Drei Sektoren. Keine Verstärkung.</p>
+            <p class="lead" data-i18n="menu.lead">Three sectors. No reinforcements.</p>
 
             <div class="hero-actions">
               <button class="btn btn-primary btn-large" id="quick-start" type="button">
-                <span>Einsatz starten</span>
+                <span data-i18n="menu.start">Start mission</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
               </button>
-              <button class="btn btn-quiet btn-large" id="menu-help" type="button">Anleitung</button>
+              <button class="btn btn-quiet btn-large" id="menu-help" type="button" data-i18n="menu.help">Manual</button>
             </div>
           </div>
 
           <aside class="mission-console framed" aria-labelledby="mission-console-title">
             <div class="console-head">
-              <h2 id="mission-console-title">Einsatzakte</h2>
+              <h2 id="mission-console-title" data-i18n="menu.file">Mission File</h2>
               <div class="console-progress" id="console-progress" aria-live="polite">
                 <span id="completion-count">0 / 3</span>
               </div>
@@ -74,84 +74,84 @@
         <div class="game-shell">
           <div class="game-strip">
             <div class="mission-ident">
-              <p class="eyebrow" id="game-kicker">EINSATZ 01</p>
-              <h1 id="game-title" tabindex="-1">Erstkontakt</h1>
-              <p class="mission-sector" id="game-sector">Sektor A – Laderampe</p>
+              <p class="eyebrow" id="game-kicker">MISSION 01</p>
+              <h1 id="game-title" tabindex="-1">First Contact</h1>
+              <p class="mission-sector" id="game-sector">Sector A – Loading Ramp</p>
             </div>
 
             <div class="turn-strip">
               <div class="turn-chip">
-                <span>RUNDE</span>
+                <span data-i18n="game.round">ROUND</span>
                 <strong id="round-value">01</strong>
               </div>
               <div class="turn-chip" id="phase-chip">
-                <span>PHASE</span>
-                <strong id="phase-value">EINSATZ</strong>
+                <span data-i18n="game.phase">PHASE</span>
+                <strong id="phase-value">DEPLOYED</strong>
               </div>
-              <button class="btn btn-quiet btn-small" id="abort-mission" type="button">Einsatz abbrechen</button>
+              <button class="btn btn-quiet btn-small" id="abort-mission" type="button" data-i18n="game.abort">Abort mission</button>
             </div>
           </div>
 
           <div class="game-grid">
             <aside class="panel squad-panel" aria-labelledby="squad-title">
               <div class="panel-head">
-                <span class="eyebrow">TRUPP</span>
+                <span class="eyebrow" data-i18n="squad.title">SQUAD</span>
                 <span class="panel-count" id="squad-count">3 / 3</span>
               </div>
-              <h2 class="sr-only" id="squad-title">Eigene Einheiten</h2>
+              <h2 class="sr-only" id="squad-title" data-i18n="squad.titleSr">Your units</h2>
               <div class="unit-list" id="unit-list"></div>
-              <p class="squad-note" id="squad-note">Einheit wählen, dann ein Zielfeld antippen.</p>
+              <p class="squad-note" id="squad-note">Select a unit, then tap a destination tile.</p>
             </aside>
 
-            <section class="board-panel" aria-label="Gefechtsfeld">
+            <section class="board-panel" aria-label="Battlefield" data-i18n-aria="board.aria">
               <div class="board-meta">
-                <span id="board-sector">SEKTOR A // LADERAMPE</span>
-                <span id="board-hint">Einheit wählen</span>
+                <span id="board-sector">SECTOR A – LOADING RAMP</span>
+                <span id="board-hint">Select a unit</span>
               </div>
 
               <div class="board-frame">
-                <canvas id="board" width="960" height="640" aria-label="Taktische Karte des Einsatzes"></canvas>
+                <canvas id="board" width="960" height="640" aria-label="Tactical map of the mission" data-i18n-aria="board.canvasAria"></canvas>
                 <span class="frame-corner tl" aria-hidden="true"></span>
                 <span class="frame-corner tr" aria-hidden="true"></span>
                 <span class="frame-corner bl" aria-hidden="true"></span>
                 <span class="frame-corner br" aria-hidden="true"></span>
               </div>
 
-              <div class="action-bar" id="action-bar" role="toolbar" aria-label="Aktionen der gewählten Einheit">
+              <div class="action-bar" id="action-bar" role="toolbar" aria-label="Actions of the selected unit" data-i18n-aria="actions.aria">
                 <button class="btn btn-action" id="btn-attack" type="button" disabled>
-                  <span>Angriff</span>
-                  <small id="attack-note">Ziel wählen</small>
+                  <span data-i18n="action.attack">Attack</span>
+                  <small id="attack-note">Pick target</small>
                 </button>
                 <button class="btn btn-action" id="btn-special" type="button" disabled>
-                  <span id="special-label">Sonderaktion</span>
-                  <small id="special-note">Ziel wählen</small>
+                  <span id="special-label">Special</span>
+                  <small id="special-note">Pick target</small>
                 </button>
-                <button class="btn btn-quiet" id="btn-overwatch" type="button" disabled>Deckungsfeuer</button>
-                <button class="btn btn-quiet" id="btn-hunker" type="button" disabled>Stellung halten</button>
+                <button class="btn btn-quiet" id="btn-overwatch" type="button" disabled data-i18n="action.overwatch">Overwatch</button>
+                <button class="btn btn-quiet" id="btn-hunker" type="button" disabled data-i18n="action.hunker">Hunker down</button>
                 <span class="action-spacer"></span>
-                <button class="btn btn-primary" id="btn-end-turn" type="button" disabled>Zug beenden</button>
+                <button class="btn btn-primary" id="btn-end-turn" type="button" disabled data-i18n="action.endTurn">End turn</button>
               </div>
 
-              <p class="mobile-hint">Tippe eine Einheit an. Blaue Felder = Bewegung, Gegner = Ziel.</p>
+              <p class="mobile-hint" data-i18n="mobileHint">Tap a unit. Blue tiles = movement, enemies = targets.</p>
             </section>
 
-            <aside class="panel intel-panel" aria-label="Einsatzlage">
+            <aside class="panel intel-panel" aria-label="Situation" data-i18n-aria="intel.aria">
               <div class="panel-head">
-                <span class="eyebrow">EINSATZZIEL</span>
-                <span class="objective-state" id="objective-state">OFFEN</span>
+                <span class="eyebrow" data-i18n="intel.objective">OBJECTIVE</span>
+                <span class="objective-state" id="objective-state">OPEN</span>
               </div>
-              <h2 class="objective-title" id="objective-label">Alle Drohnen ausschalten</h2>
+              <h2 class="objective-title" id="objective-label">Destroy all drones</h2>
               <div class="objective-meter" aria-hidden="true">
                 <span id="objective-fill"></span>
               </div>
               <div class="objective-meta">
-                <span id="objective-count">3 Ziele</span>
-                <span id="objective-note">Sektor räumen</span>
+                <span id="objective-count">3 targets</span>
+                <span id="objective-note">Clear the sector</span>
               </div>
 
               <div class="intel-section">
                 <div class="panel-head">
-                  <span class="eyebrow">FUNKVERKEHR</span>
+                  <span class="eyebrow" data-i18n="intel.radio">RADIO LOG</span>
                   <span class="live-tag"><span class="signal-dot"></span> LIVE</span>
                 </div>
                 <ol class="log-list" id="log-list" reversed></ol>
@@ -159,12 +159,12 @@
 
               <div class="intel-section key-hints">
                 <div class="panel-head">
-                  <span class="eyebrow">KURZBEFEHLE</span>
+                  <span class="eyebrow" data-i18n="intel.keys">SHORTCUTS</span>
                 </div>
                 <dl>
-                  <div><dt>Einheit</dt><dd>1 – 3</dd></div>
-                  <div><dt>Zug beenden</dt><dd>Leertaste</dd></div>
-                  <div><dt>Auswahl lösen</dt><dd>Esc</dd></div>
+                  <div><dt data-i18n="keys.unit">Unit</dt><dd>1 – 3</dd></div>
+                  <div><dt data-i18n="keys.endTurn">End turn</dt><dd data-i18n="keys.space">Space</dd></div>
+                  <div><dt data-i18n="keys.deselect">Deselect</dt><dd>Esc</dd></div>
                 </dl>
               </div>
             </aside>
@@ -178,7 +178,7 @@
   <div class="overlay-root" id="overlay-root" hidden></div>
 
   <noscript>
-    <div class="noscript">FROSTLINIE benötigt JavaScript, um das Gefecht zu starten.</div>
+    <div class="noscript">FROSTLINIE needs JavaScript to start the battle. / FROSTLINIE benötigt JavaScript, um das Gefecht zu starten.</div>
   </noscript>
 
   <script type="module" src="js/main.js"></script>
