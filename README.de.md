@@ -1,3 +1,5 @@
+[English](README.md) | Deutsch
+
 # FROSTLINIE
 
 Kompaktes 2D-Rundentaktik-Gefecht im Browser. Ein Bergungstrupp, drei Sektoren,
@@ -48,6 +50,7 @@ Das Projekt heißt in der Konfiguration `frostlinie`.
 ## Aufbau
 
 - `js/core/` – Karten, Einheiten, Regeln, Zustand, KI
+- `js/i18n.js` – englische/deutsche Texte und Sprachumschaltung
 - `js/game.js` – Spielfluss
 - `js/render.js` – Canvas-Darstellung
 - `js/main.js` – Oberfläche und Menüs
