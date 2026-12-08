@@ -1,34 +1,57 @@
 // Spielzustand und Zustandsuebergaenge. Reines JSON, keine DOM-Abhaengigkeiten.
 import { unitType } from './units.js';
+import { t } from '../i18n.js';
 import {
   attackInfo, canAttack, isWalkable, key, lineOfSight, distance, coverAt, damageAgainst,
 } from './rules.js';
 
 export const STATE_VERSION = 1;
 
-function makeUnit(typeId, side, x, y, id, label) {
-  const t = unitType(typeId);
+// Anzeigename einer Einheit in der aktuellen Sprache (Rufname bzw. Kurzname + Nummer).
+export function unitLabel(typeId, labelNo = null) {
+  const type = unitType(typeId);
+  if (type.side === 'player') return t(`unit.${type.id}.callsign`, {}, type.callsign);
+  const short = t(`unit.${type.id}.short`, {}, type.short);
+  return labelNo ? `${short} ${labelNo}` : short;
+}
+
+// Nach einem Sprachwechsel alle Namen neu setzen.
+export function relabelUnits(state) {
+  for (const u of state.units) {
+    u.label = unitLabel(u.type, u.labelNo);
+    if (u.special) u.specialName = t(`unit.${u.type}.special`, {}, u.specialName);
+  }
+}
+
+// Verweis auf eine Einheit in Logeintraegen, wird bei der Anzeige aufgeloest.
+export function ref(unit) {
+  return '@' + unit.id;
+}
+
+function makeUnit(typeId, side, x, y, id, labelNo = null) {
+  const t0 = unitType(typeId);
   return {
     id,
     side,
-    type: t.id,
-    label,
+    type: t0.id,
+    label: unitLabel(typeId, labelNo),
+    labelNo,
     x,
     y,
-    hp: t.hp,
-    maxHp: t.hp,
+    hp: t0.hp,
+    maxHp: t0.hp,
     ap: 2,
     maxAp: 2,
-    move: t.move,
-    range: t.range,
-    damage: t.damage,
-    accuracy: t.accuracy,
-    armor: t.armor,
-    glyph: t.glyph,
-    special: t.special,
-    specialName: t.specialName,
-    specialRange: t.specialRange,
-    specialCooldown: t.specialCooldown,
+    move: t0.move,
+    range: t0.range,
+    damage: t0.damage,
+    accuracy: t0.accuracy,
+    armor: t0.armor,
+    glyph: t0.glyph,
+    special: t0.special,
+    specialName: t0.special ? t(`unit.${t0.id}.special`, {}, t0.specialName) : null,
+    specialRange: t0.specialRange,
+    specialCooldown: t0.specialCooldown,
     alive: true,
     overwatch: false,
     hunkered: false,
@@ -42,15 +65,14 @@ export function createGame(mission, { seed = mission.seed } = {}) {
   const counts = {};
   const units = [];
   mission.players.forEach((p, i) => {
-    const t = unitType(p.type);
-    units.push(makeUnit(p.type, 'player', p.x, p.y, 'p' + (i + 1), t.callsign));
+    units.push(makeUnit(p.type, 'player', p.x, p.y, 'p' + (i + 1)));
   });
   let nextEnemyId = 1;
   mission.enemies.forEach((e) => {
-    const t = unitType(e.type);
-    counts[t.id] = (counts[t.id] ?? 0) + 1;
-    const label = t.id === 'boss' ? t.short : `${t.short} ${counts[t.id]}`;
-    units.push(makeUnit(e.type, 'enemy', e.x, e.y, 'e' + nextEnemyId, label));
+    const type = unitType(e.type);
+    counts[type.id] = (counts[type.id] ?? 0) + 1;
+    const labelNo = type.id === 'boss' ? null : counts[type.id];
+    units.push(makeUnit(e.type, 'enemy', e.x, e.y, 'e' + nextEnemyId, labelNo));
     nextEnemyId += 1;
   });
   return {
@@ -103,8 +125,9 @@ export function canUseSpecial(state, unit, target = null) {
   return lineOfSight(state.map, unit.x, unit.y, target.x, target.y);
 }
 
-export function log(state, text) {
-  state.log.push({ round: state.round, text });
+// Logeintraege speichern Schluessel + Parameter, damit sie nach einem Sprachwechsel neu uebersetzt werden.
+export function log(state, key, params = {}) {
+  state.log.push({ round: state.round, key, params, text: t(key, params) });
   if (state.log.length > 60) state.log.shift();
 }
 
@@ -124,7 +147,7 @@ export function setOverwatch(state, unit) {
   unit.overwatch = true;
   unit.hunkered = false;
   unit.ap = 0;
-  log(state, `${unit.label} geht in Deckungsfeuer.`);
+  log(state, 'log.overwatch', { a: ref(unit) });
   return true;
 }
 
@@ -133,19 +156,19 @@ export function setHunker(state, unit) {
   unit.hunkered = true;
   unit.overwatch = false;
   unit.ap = 0;
-  log(state, `${unit.label} hält die Stellung.`);
+  log(state, 'log.hunker', { a: ref(unit) });
   return true;
 }
 
 export function resolveAttack(state, attacker, target, rng, { free = false } = {}) {
-  if (!attacker || !target || !attacker.alive || !target.alive) return { ok: false, reason: 'Ziel fehlt.' };
-  if (attacker.side === target.side) return { ok: false, reason: 'Kein Eigenbeschuss.' };
-  if (!free && attacker.ap <= 0) return { ok: false, reason: 'Keine Aktion übrig.' };
+  if (!attacker || !target || !attacker.alive || !target.alive) return { ok: false, reason: t('reason.noTarget') };
+  if (attacker.side === target.side) return { ok: false, reason: t('reason.friendly') };
+  if (!free && attacker.ap <= 0) return { ok: false, reason: t('reason.noAp') };
   const marked = isMarked(state, target);
   const info = attackInfo(attacker, target, state.map, { marked });
-  if (!info.los) return { ok: false, reason: 'Keine Sichtlinie.' };
-  if (!info.inRange) return { ok: false, reason: 'Ziel außer Reichweite.' };
-  if (info.chance <= 0) return { ok: false, reason: 'Kein Schuss möglich.' };
+  if (!info.los) return { ok: false, reason: t('reason.noLos') };
+  if (!info.inRange) return { ok: false, reason: t('reason.range') };
+  if (info.chance <= 0) return { ok: false, reason: t('reason.noShot') };
 
   if (!free) attacker.ap -= 1;
   state.stats.shots += 1;
@@ -165,27 +188,27 @@ export function resolveAttack(state, attacker, target, rng, { free = false } = {
       target.overwatch = false;
       killed = true;
       state.stats.kills += 1;
-      log(state, `${attacker.label} schaltet ${target.label} aus.`);
+      log(state, 'log.kill', { a: ref(attacker), b: ref(target) });
     } else {
-      log(state, `${attacker.label} trifft ${target.label} für ${damage}.`);
+      log(state, 'log.hit', { a: ref(attacker), b: ref(target), dmg: damage });
     }
   } else {
-    log(state, `${attacker.label} verfehlt ${target.label}.`);
+    log(state, 'log.miss', { a: ref(attacker), b: ref(target) });
   }
   return { ok: true, hit, damage, killed, chance: info.chance, roll, targetId: target.id, attackerId: attacker.id };
 }
 
 export function resolveMark(state, unit, target) {
-  if (!canUseSpecial(state, unit, target) || unit.special !== 'mark') return { ok: false, reason: 'Zielmarke nicht möglich.' };
+  if (!canUseSpecial(state, unit, target) || unit.special !== 'mark') return { ok: false, reason: t('reason.mark') };
   unit.ap -= 1;
   unit.cooldownUntil = state.round + unit.specialCooldown;
   target.markedUntil = state.round + 2;
-  log(state, `${unit.label} markiert ${target.label}.`);
+  log(state, 'log.mark', { a: ref(unit), b: ref(target) });
   return { ok: true, targetId: target.id, attackerId: unit.id };
 }
 
 export function resolveEmp(state, unit, target) {
-  if (!canUseSpecial(state, unit, target) || unit.special !== 'emp') return { ok: false, reason: 'Störstoß nicht möglich.' };
+  if (!canUseSpecial(state, unit, target) || unit.special !== 'emp') return { ok: false, reason: t('reason.emp') };
   unit.ap -= 1;
   unit.cooldownUntil = state.round + unit.specialCooldown;
   const damage = damageAgainst(unit, target, { ignoreArmor: true });
@@ -199,10 +222,10 @@ export function resolveEmp(state, unit, target) {
     target.overwatch = false;
     killed = true;
     state.stats.kills += 1;
-    log(state, `${unit.label} überlädt ${target.label}. System ausgefallen.`);
+    log(state, 'log.empKill', { a: ref(unit), b: ref(target) });
   } else {
     target.stunned = true;
-    log(state, `${unit.label} stört ${target.label}. Nächster Zug fällt aus.`);
+    log(state, 'log.empStun', { a: ref(unit), b: ref(target) });
   }
   return { ok: true, hit: true, damage, killed, targetId: target.id, attackerId: unit.id };
 }
@@ -248,9 +271,9 @@ export function finishEnemyTurn(state) {
     const tile = state.objective.tile;
     if (players.some((u) => u.x === tile.x && u.y === tile.y)) {
       state.objective.progress += 1;
-      log(state, `Datenkern gehalten (${state.objective.progress}/${state.objective.rounds}).`);
+      log(state, 'log.coreHeld', { n: state.objective.progress, total: state.objective.rounds });
     } else {
-      log(state, 'Datenkern unbesetzt.');
+      log(state, 'log.coreEmpty');
     }
     if (state.objective.progress >= state.objective.rounds) {
       state.phase = 'won';
@@ -292,12 +315,11 @@ export function spawnWave(state, mission) {
   const spawn = w.spawns[index % w.spawns.length];
   const spot = freeSpotNear(state, spawn);
   if (!spot) return [];
-  const t = unitType(type);
   state.enemyCounts[type] = (state.enemyCounts[type] ?? 0) + 1;
-  const unit = makeUnit(type, 'enemy', spot.x, spot.y, 'e' + state.nextEnemyId, `${t.short} ${state.enemyCounts[type]}`);
+  const unit = makeUnit(type, 'enemy', spot.x, spot.y, 'e' + state.nextEnemyId, state.enemyCounts[type]);
   state.nextEnemyId += 1;
   state.units.push(unit);
-  log(state, `Verstärkung: ${unit.label} im ${String.fromCharCode(65 + spot.x)}${spot.y + 1}.`);
+  log(state, 'log.spawn', { a: ref(unit), cell: `${String.fromCharCode(65 + spot.x)}${spot.y + 1}` });
   return [unit];
 }
 

@@ -4,10 +4,11 @@ import { missionById } from './core/missions.js';
 import {
   aliveUnits, canUseSpecial, checkOutcome, createGame, finishEnemyTurn, isMarked,
   log, occupiedSet, previewAttack, resolveAttack, resolveEmp, resolveMark,
-  setHunker, setOverwatch, spawnWave, startEnemyTurn, unitById,
+  ref, setHunker, setOverwatch, spawnWave, startEnemyTurn, unitById,
 } from './core/state.js';
 import { chooseAction } from './core/ai.js';
 import { attackInfo, key, pathOf, reachable } from './core/rules.js';
+import { t } from './i18n.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -146,7 +147,7 @@ export class Game {
     if (unit.alive) {
       unit.ap -= 1;
       unit.hunkered = false;
-      log(this.state, `${unit.label} wechselt die Stellung.`);
+      log(this.state, 'log.move', { a: ref(unit) });
     }
     this.busy = false;
     this.afterAction();
@@ -193,7 +194,7 @@ export class Game {
     let res;
     if (unit.special === 'mark') res = resolveMark(this.state, unit, target);
     else if (unit.special === 'emp') res = resolveEmp(this.state, unit, target);
-    else res = { ok: false, reason: 'Keine Sonderaktion.' };
+    else res = { ok: false, reason: t('reason.noSpecial') };
     if (!res.ok) {
       this.busy = false;
       this.emit('message', { text: res.reason, kind: 'warn' });
@@ -279,8 +280,8 @@ export class Game {
       if (unit.stunned) {
         unit.stunned = false;
         unit.ap = 0;
-        log(this.state, `${unit.label} bleibt gestört.`);
-        this.emit('message', { text: `${unit.label} setzt aus.`, kind: 'info' });
+        log(this.state, 'log.stunned', { a: ref(unit) });
+        this.emit('message', { text: t('toast.skips', { a: unit.label }), kind: 'info' });
         await sleep(380 / this.speed);
         continue;
       }
@@ -387,12 +388,12 @@ export class Game {
   }
 
   statusLine() {
-    if (this.phase === 'enemy') return 'Feinde handeln …';
-    if (this.phase === 'won') return 'Einsatz abgeschlossen';
-    if (this.phase === 'lost') return 'Trupp ausgefallen';
+    if (this.phase === 'enemy') return t('status.line.enemy');
+    if (this.phase === 'won') return t('status.line.won');
+    if (this.phase === 'lost') return t('status.line.lost');
     const unit = this.selectedUnit();
-    if (!unit) return 'Einheit wählen';
-    if (unit.ap <= 0) return 'Keine Aktionen übrig';
-    return `${unit.label}: ${unit.ap} Aktionen`;
+    if (!unit) return t('board.selectUnit');
+    if (unit.ap <= 0) return t('board.noAp');
+    return t('status.line.ap', { a: unit.label, n: unit.ap });
   }
 }

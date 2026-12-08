@@ -1,9 +1,12 @@
 // FROSTLINIE – Oberflaeche und Spielfluss.
 import { Game } from './game.js';
-import { DIFFICULTY, MISSIONS, missionById, nextMission } from './core/missions.js';
+import { MISSIONS, missionById, nextMission } from './core/missions.js';
 import { unitType } from './core/units.js';
 import { key } from './core/rules.js';
-import { log } from './core/state.js';
+import { log, relabelUnits, unitById } from './core/state.js';
+import {
+  applyStatic, getLang, onLangChange, setLang, t, tn,
+} from './i18n.js';
 import { createRenderer } from './render.js';
 import {
   bestOf, isUnlocked, loadProgress, recordCompletion, saveProgress, setSetting,
@@ -91,6 +94,12 @@ function pad(value) {
   return String(value).padStart(2, '0');
 }
 
+// Uebersetzte Einsatztexte; deutsche Missionsdaten bleiben Fallback.
+function mText(mission, field) {
+  const fallback = field === 'objective' ? mission.objective.label : mission[field];
+  return t(`mission.${mission.id}.${field}`, {}, fallback);
+}
+
 function missionIndex(id) {
   return MISSIONS.findIndex((m) => m.id === id);
 }
@@ -102,16 +111,16 @@ function missionIsUnlocked(mission) {
 function renderTopbar(screen) {
   if (screen === 'game' && game) {
     el.topbarCenter.innerHTML = [
-      `<span class="topbar-kicker">EINSATZ ${escapeHtml(game.mission.number)}</span>`,
+      `<span class="topbar-kicker">${escapeHtml(t('topbar.mission', { no: game.mission.number }))}</span>`,
       '<span class="topbar-rule"></span>',
-      `<span class="topbar-status">${escapeHtml(game.mission.sector)}</span>`,
+      `<span class="topbar-status">${escapeHtml(mText(game.mission, 'sector'))}</span>`,
     ].join('');
     return;
   }
   el.topbarCenter.innerHTML = [
     '<span class="topbar-kicker">POLARIS 9</span>',
     '<span class="topbar-rule"></span>',
-    '<span class="topbar-status">VERBINDUNG INSTABIL</span>',
+    `<span class="topbar-status">${escapeHtml(t('topbar.unstable'))}</span>`,
   ].join('');
 }
 
@@ -125,7 +134,7 @@ function showScreen(name) {
 function renderMenu() {
   const completed = MISSIONS.filter((m) => Boolean(bestOf(m.id, progress))).length;
   el.completionCount.textContent = `${pad(completed)} / ${pad(MISSIONS.length)}`;
-  el.consoleProgress.setAttribute('aria-label', `${completed} von ${MISSIONS.length} Einsätzen gesichert`);
+  el.consoleProgress.setAttribute('aria-label', t('menu.progressAria', { done: completed, total: MISSIONS.length }));
 
   if (!selectedMissionId || !missionById(selectedMissionId) || !missionIsUnlocked(missionById(selectedMissionId))) {
     const firstOpen = MISSIONS.find((m) => missionIsUnlocked(m));
@@ -136,14 +145,14 @@ function renderMenu() {
     const locked = !missionIsUnlocked(mission);
     const done = bestOf(mission.id, progress);
     const selected = mission.id === selectedMissionId;
-    const state = done ? `gesichert in ${done} Runden` : locked ? 'gesperrt' : 'bereit';
+    const state = done ? tn('menu.stateDone', done) : locked ? t('menu.stateLocked') : t('menu.stateReady');
     return `
       <button class="mission-card${selected ? ' is-selected' : ''}${locked ? ' is-locked' : ''}${done ? ' is-done' : ''}"
         type="button" data-mission="${escapeHtml(mission.id)}" aria-pressed="${selected}"
-        aria-label="Einsatz ${escapeHtml(mission.number)}: ${escapeHtml(mission.name)}, ${state}">
+        aria-label="${escapeHtml(t('menu.cardAria', { no: mission.number, name: mText(mission, 'name'), state }))}">
         <span class="mission-no">${escapeHtml(mission.number)}</span>
         <span class="mission-card-main">
-          <strong>${escapeHtml(mission.name)}</strong>
+          <strong>${escapeHtml(mText(mission, 'name'))}</strong>
         </span>
         <span class="mission-card-state" aria-hidden="true"></span>
       </button>`;
@@ -151,7 +160,7 @@ function renderMenu() {
 
   renderMissionDetail();
   renderTopbar('menu');
-  document.title = 'FROSTLINIE – Taktisches Rundengefecht';
+  document.title = t('meta.title');
 }
 
 function renderMissionDetail() {
@@ -163,12 +172,12 @@ function renderMissionDetail() {
   const locked = !missionIsUnlocked(mission);
   const best = bestOf(mission.id, progress);
   const enemyCount = `${mission.enemies.length}${mission.waves ? '+' : ''}`;
-  const buttonLabel = locked ? 'GESPERRT' : best ? 'ERNEUT STARTEN' : 'EINSATZ BEGINNEN';
+  const buttonLabel = locked ? t('menu.btnLocked') : best ? t('menu.btnRestart') : t('menu.btnBegin');
 
   el.missionDetail.innerHTML = `
     <p class="detail-summary">
-      <span class="detail-objective">${escapeHtml(mission.objective.label)}</span>
-      <span class="detail-meta">${escapeHtml(enemyCount)} GEGNER · ${escapeHtml(DIFFICULTY[mission.difficulty])}</span>
+      <span class="detail-objective">${escapeHtml(mText(mission, 'objective'))}</span>
+      <span class="detail-meta">${escapeHtml(t('menu.enemies', { n: enemyCount }))} · ${escapeHtml(t(`difficulty.${mission.difficulty}`))}</span>
     </p>
     <button class="btn btn-primary mission-start" id="mission-start" type="button" ${locked ? 'disabled' : ''}>
       ${buttonLabel}
@@ -179,7 +188,7 @@ function startMission(id) {
   const mission = missionById(id);
   if (!mission) return;
   if (!missionIsUnlocked(mission)) {
-    showToast('Dieser Einsatz ist noch gesperrt.', 'warn');
+    showToast(t('menu.locked'), 'warn');
     return;
   }
 
@@ -194,7 +203,7 @@ function startMission(id) {
     speed: 1,
   });
   initialEnemies = game.state.units.filter((unit) => unit.side === 'enemy').length;
-  log(game.state, `Einsatz beginnt: ${mission.objective.label}`);
+  log(game.state, 'log.start', { objective: `#mission.${mission.id}.objective` });
   showScreen('game');
   renderer.setGame(game);
   renderGame();
@@ -219,20 +228,15 @@ function showMenu() {
 function renderGame() {
   if (!game) return;
   const mission = game.mission;
-  el.gameKicker.textContent = `EINSATZ ${mission.number}`;
-  el.gameTitle.textContent = mission.name;
-  el.gameSector.textContent = mission.sector;
-  el.boardSector.textContent = mission.sector.toUpperCase();
+  el.gameKicker.textContent = t('game.kicker', { no: mission.number });
+  el.gameTitle.textContent = mText(mission, 'name');
+  el.gameSector.textContent = mText(mission, 'sector');
+  el.boardSector.textContent = mText(mission, 'sector').toUpperCase();
   el.roundValue.textContent = pad(game.round);
-  el.phaseValue.textContent = {
-    player: 'EINSATZ',
-    enemy: 'GEGENZUG',
-    won: 'GESICHERT',
-    lost: 'AUSGEFALLEN',
-  }[game.phase] ?? 'EINSATZ';
+  el.phaseValue.textContent = t(`phase.${game.phase}`, {}, t('phase.player'));
   el.phaseChip.dataset.phase = game.phase;
   el.abortMission.disabled = game.busy || game.ended;
-  document.title = `FROSTLINIE – ${mission.name}`;
+  document.title = `FROSTLINIE – ${mText(mission, 'name')}`;
   renderRoster();
   renderObjective();
   renderLog();
@@ -251,19 +255,19 @@ function renderRoster() {
     let status = '';
     let statusClass = '';
     if (dead) {
-      status = 'AUSGEFALLEN';
+      status = t('status.down');
     } else if (unit.stunned) {
-      status = 'STÖRUNG';
+      status = t('status.stun');
       statusClass = ' status-stun';
     } else if (unit.overwatch) {
-      status = 'DECKUNGSFEUER';
+      status = t('status.overwatch');
     } else if (unit.hunkered) {
-      status = 'STELLUNG';
+      status = t('status.hunker');
     } else if (unit.markedUntil > game.state.round) {
-      status = 'MARKIERT';
+      status = t('status.marked');
       statusClass = ' status-mark';
     } else if (selected) {
-      status = 'GEWÄHLT';
+      status = t('status.selected');
     }
 
     const hpPips = Array.from({ length: unit.maxHp }, (_, index) =>
@@ -277,10 +281,10 @@ function renderRoster() {
         <span class="unit-glyph">${glyphSvg(unit.glyph)}</span>
         <span class="unit-main">
           <span class="unit-name">${escapeHtml(unit.label)}</span>
-          <span class="unit-role">${escapeHtml(type.role)}</span>
+          <span class="unit-role">${escapeHtml(t(`unit.${type.id}.role`, {}, type.role))}</span>
           <span class="unit-bars">
-            <span class="pips" aria-label="${unit.hp} von ${unit.maxHp} Trefferpunkten">${hpPips}</span>
-            <span class="pips" aria-label="${unit.ap} von ${unit.maxAp} Aktionen">${apPips}</span>
+            <span class="pips" aria-label="${escapeHtml(t('pips.hp', { n: unit.hp, max: unit.maxHp }))}">${hpPips}</span>
+            <span class="pips" aria-label="${escapeHtml(t('pips.ap', { n: unit.ap, max: unit.maxAp }))}">${apPips}</span>
           </span>
         </span>
         ${status ? `<span class="unit-status${statusClass}">${status}</span>` : ''}
@@ -299,40 +303,56 @@ function renderObjective() {
   if (objective.type === 'hold') {
     current = objective.progress;
     total = objective.rounds;
-    count = `${current} / ${total} Runden`;
-    note = 'Kern halten';
+    count = t('intel.rounds', { cur: current, total });
+    note = t('intel.holdCore');
     done = current >= total;
   } else {
     const remaining = game.state.units.filter((unit) => unit.side === 'enemy' && unit.alive).length;
     current = Math.max(0, initialEnemies - remaining);
     total = Math.max(1, initialEnemies);
-    count = `${remaining} ${remaining === 1 ? 'Ziel' : 'Ziele'}`;
-    note = 'Sektor räumen';
+    count = tn('intel.targets', remaining);
+    note = t('intel.clear');
     done = remaining === 0;
   }
 
   const won = game.phase === 'won' || (done && game.phase !== 'lost');
   const lost = game.phase === 'lost';
   const ratio = Math.min(1, Math.max(0, current / total));
-  el.objectiveLabel.textContent = objective.label;
+  el.objectiveLabel.textContent = mText(game.mission, 'objective');
   el.objectiveCount.textContent = count;
   el.objectiveNote.textContent = note;
   el.objectiveFill.style.width = `${Math.round(ratio * 100)}%`;
-  el.objectiveState.textContent = lost ? 'GESCHEITERT' : won ? 'ERFÜLLT' : 'OFFEN';
+  el.objectiveState.textContent = lost ? t('intel.failed') : won ? t('intel.done') : t('intel.open');
   el.objectiveState.classList.toggle('is-won', won && !lost);
   el.objectiveState.classList.toggle('is-lost', lost);
+}
+
+// Logeintrag in der aktuellen Sprache: @id = Einheitenname, #key = uebersetzter Text.
+function logText(entry) {
+  if (!entry.key) return entry.text ?? '';
+  const params = {};
+  for (const [name, value] of Object.entries(entry.params ?? {})) {
+    if (typeof value === 'string' && value.startsWith('@')) {
+      params[name] = unitById(game.state, value.slice(1))?.label ?? value.slice(1);
+    } else if (typeof value === 'string' && value.startsWith('#')) {
+      params[name] = t(value.slice(1));
+    } else {
+      params[name] = value;
+    }
+  }
+  return t(entry.key, params);
 }
 
 function renderLog() {
   const entries = game.state.log.slice(-12).reverse();
   if (!entries.length) {
-    el.logList.innerHTML = '<li class="log-empty">Noch keine Meldungen.</li>';
+    el.logList.innerHTML = `<li class="log-empty">${escapeHtml(t('intel.noLog'))}</li>`;
     return;
   }
   el.logList.innerHTML = entries.map((entry) => `
     <li>
       <span class="log-round">R${pad(entry.round)}</span>
-      <span>${escapeHtml(entry.text)}</span>
+      <span>${escapeHtml(logText(entry))}</span>
     </li>`).join('');
 }
 
@@ -345,53 +365,53 @@ function renderActions() {
 
   el.btnAttack.disabled = !canUseUnit || !target || !preview?.canFire;
   if (!selected) {
-    el.attackNote.textContent = 'Einheit wählen';
+    el.attackNote.textContent = t('note.selectUnit');
   } else if (!target) {
-    el.attackNote.textContent = 'Ziel wählen';
+    el.attackNote.textContent = t('note.selectTarget');
   } else if (!preview?.canFire) {
-    el.attackNote.textContent = 'Kein Schuss';
+    el.attackNote.textContent = t('note.noShot');
   } else {
     const percent = Math.round(preview.chance * 100);
-    el.attackNote.textContent = preview.lethal ? `${percent}% · TÖDLICH` : `${percent}% · ${preview.damage} SCHADEN`;
+    el.attackNote.textContent = preview.lethal ? t('note.lethal', { pct: percent }) : t('note.damage', { pct: percent, dmg: preview.damage });
   }
 
-  const specialName = selected?.specialName ?? 'Sonderaktion';
+  const specialName = selected?.specialName ?? t('action.special');
   el.specialLabel.textContent = specialName;
   const specialReady = Boolean(selected?.special) && Boolean(target) && game.specialTargets.has(target.id);
   el.btnSpecial.disabled = !canUseUnit || !specialReady;
   if (!selected?.special) {
-    el.specialNote.textContent = 'Nicht verfügbar';
+    el.specialNote.textContent = t('note.unavailable');
   } else if (game.state.round < selected.cooldownUntil) {
-    el.specialNote.textContent = `Bereit ab R${selected.cooldownUntil}`;
+    el.specialNote.textContent = t('note.readyFrom', { round: selected.cooldownUntil });
   } else if (!game.specialTargets.size) {
-    el.specialNote.textContent = 'Kein Ziel';
+    el.specialNote.textContent = t('note.noTarget');
   } else if (!specialReady) {
-    el.specialNote.textContent = 'Ziel wählen';
+    el.specialNote.textContent = t('note.selectTarget');
   } else {
-    el.specialNote.textContent = 'Bereit';
+    el.specialNote.textContent = t('note.ready');
   }
 
   el.btnOverwatch.disabled = !canUseUnit || selected.overwatch;
   el.btnHunker.disabled = !canUseUnit || selected.hunkered;
   el.btnEndTurn.disabled = !canAct;
 
-  let hint = 'Einheit wählen';
-  if (game.busy) hint = 'Gegenzug läuft';
-  else if (game.ended) hint = 'Einsatz beendet';
-  else if (selected && target && preview?.canFire) hint = `Ziel: ${target.label} · ${Math.round(preview.chance * 100)}%`;
-  else if (selected && target && game.specialTargets.has(target.id)) hint = `Ziel: ${target.label} · Sonderaktion`;
-  else if (selected?.ap <= 0) hint = 'Keine Aktionen übrig';
-  else if (selected) hint = 'Bewegen oder Ziel wählen';
+  let hint = t('board.selectUnit');
+  if (game.busy) hint = t('board.enemyTurn');
+  else if (game.ended) hint = t('board.ended');
+  else if (selected && target && preview?.canFire) hint = t('board.targetPct', { name: target.label, pct: Math.round(preview.chance * 100) });
+  else if (selected && target && game.specialTargets.has(target.id)) hint = t('board.targetSpecial', { name: target.label });
+  else if (selected?.ap <= 0) hint = t('board.noAp');
+  else if (selected) hint = t('board.moveOrTarget');
   el.boardHint.textContent = hint;
 
   if (!selected) {
-    el.squadNote.textContent = 'Einheit wählen, dann ein Zielfeld antippen.';
+    el.squadNote.textContent = t('squad.noteDefault');
   } else if (selected.ap <= 0) {
-    el.squadNote.textContent = 'Diese Einheit hat keine Aktionen mehr. Andere Einheit wählen oder Zug beenden.';
+    el.squadNote.textContent = t('squad.noteNoAp');
   } else if (target) {
-    el.squadNote.textContent = 'Angriff bestätigen, Sonderaktion einsetzen oder anderes Ziel wählen.';
+    el.squadNote.textContent = t('squad.noteTarget');
   } else {
-    el.squadNote.textContent = 'Blaue Felder = Bewegung. Gegner = Ziel. Kisten und Kern geben Deckung.';
+    el.squadNote.textContent = t('squad.noteMove');
   }
 }
 
@@ -426,16 +446,16 @@ function handleGameEvent(event) {
     case 'spawn':
       renderer.effect({ ...event, kind: 'spawn' });
       play('spawn');
-      showToast('Verstärkung im Sektor.', 'warn');
+      showToast(t('toast.reinforcements'), 'warn');
       break;
     case 'phase':
       play('phase');
-      if (event.phase === 'enemy') showToast('Gegenzug: Die Drohnen handeln.', 'warn');
-      else if (game) showToast(`Runde ${pad(game.round)} beginnt.`, 'good');
+      if (event.phase === 'enemy') showToast(t('toast.enemyTurn'), 'warn');
+      else if (game) showToast(t('toast.roundStarts', { round: pad(game.round) }), 'good');
       break;
     case 'stance':
       play('click');
-      showToast(event.kind === 'overwatch' ? 'Deckungsfeuer aktiviert.' : 'Stellung gehalten.', 'good');
+      showToast(event.kind === 'overwatch' ? t('toast.overwatch') : t('toast.hunker'), 'good');
       break;
     case 'message':
       showToast(event.text, event.kind);
@@ -469,32 +489,32 @@ function openResult(outcome, endedGame, next, nextOpen) {
   const note = won
     ? next
       ? nextOpen
-        ? `Nächster Einsatz freigeschaltet: ${next.name}.`
-        : 'Einsatzakte aktualisiert.'
-      : 'Alle Sektoren gesichert. Die Station ist wieder online.'
-    : 'Der Trupp ist ausgefallen. Starte den Einsatz neu und sichere den Sektor.';
+        ? t('result.nextUnlocked', { name: mText(next, 'name') })
+        : t('result.fileUpdated')
+      : t('result.allSecured')
+    : t('result.squadLost');
   const nextButton = won && next && nextOpen
-    ? '<button class="btn btn-primary" type="button" data-result="next">Nächster Einsatz</button>'
+    ? `<button class="btn btn-primary" type="button" data-result="next">${escapeHtml(t('result.next'))}</button>`
     : '';
   const html = `
-    <p class="overlay-kicker">EINSATZ ${escapeHtml(mission.number)} // ${won ? 'ABGESCHLOSSEN' : 'ABGEBROCHEN'}</p>
-    <h2 class="result-title is-${won ? 'won' : 'lost'}">${won ? 'SEKTOR GESICHERT' : 'TRUPP AUSGEFALLEN'}</h2>
-    <p class="result-sub">${escapeHtml(mission.name)} // ${escapeHtml(mission.sector)}</p>
+    <p class="overlay-kicker">${escapeHtml(t('game.kicker', { no: mission.number }))} // ${won ? t('result.complete') : t('result.aborted')}</p>
+    <h2 class="result-title is-${won ? 'won' : 'lost'}">${won ? t('result.won') : t('result.lost')}</h2>
+    <p class="result-sub">${escapeHtml(mText(mission, 'name'))} // ${escapeHtml(mText(mission, 'sector'))}</p>
     <div class="result-stats">
-      <div class="result-stat"><span>RUNDEN</span><strong>${pad(endedGame.round)}</strong></div>
-      <div class="result-stat"><span>SCHÜSSE</span><strong>${pad(stats.shots)}</strong></div>
-      <div class="result-stat"><span>TREFFER</span><strong>${pad(stats.hits)}</strong></div>
-      <div class="result-stat"><span>ABSCHÜSSE</span><strong>${pad(stats.kills)}</strong></div>
+      <div class="result-stat"><span>${t('result.rounds')}</span><strong>${pad(endedGame.round)}</strong></div>
+      <div class="result-stat"><span>${t('result.shots')}</span><strong>${pad(stats.shots)}</strong></div>
+      <div class="result-stat"><span>${t('result.hits')}</span><strong>${pad(stats.hits)}</strong></div>
+      <div class="result-stat"><span>${t('result.kills')}</span><strong>${pad(stats.kills)}</strong></div>
     </div>
     <p class="result-note is-${won ? 'won' : 'lost'}">${escapeHtml(note)}</p>
     <div class="overlay-actions">
       ${nextButton}
-      <button class="btn ${won ? 'btn-quiet' : 'btn-primary'}" type="button" data-result="retry">${won ? 'Erneut spielen' : 'Erneut versuchen'}</button>
-      <button class="btn btn-quiet" type="button" data-result="menu">Einsatzakte</button>
+      <button class="btn ${won ? 'btn-quiet' : 'btn-primary'}" type="button" data-result="retry">${won ? t('result.playAgain') : t('result.retry')}</button>
+      <button class="btn btn-quiet" type="button" data-result="menu">${t('result.file')}</button>
     </div>`;
 
   openOverlay(html, {
-    label: won ? 'Einsatz abgeschlossen' : 'Einsatz gescheitert',
+    label: won ? t('result.ariaWon') : t('result.ariaLost'),
     onMount(root) {
       root.querySelector('[data-result="next"]')?.addEventListener('click', () => {
         if (next) startMission(next.id);
@@ -523,7 +543,7 @@ function handleCell(cell) {
     const canAttack = game.attackPreviews.has(unit.id);
     const canSpecial = game.specialTargets.has(unit.id);
     if (!canAttack && !canSpecial) {
-      showToast('Kein Ziel in Reichweite oder Sicht.', 'warn');
+      showToast(t('toast.noTarget'), 'warn');
       return;
     }
     if (game.targetId === unit.id) {
@@ -532,7 +552,7 @@ function handleCell(cell) {
       return;
     }
     game.setTarget(unit.id);
-    showToast(canAttack ? 'Ziel gewählt. Angriff bestätigen.' : 'Ziel gewählt. Sonderaktion bestätigen.', 'info');
+    showToast(canAttack ? t('toast.targetAttack') : t('toast.targetSpecial'), 'info');
     return;
   }
 
@@ -589,13 +609,13 @@ function showToast(message, kind = 'info') {
   }, 2800);
 }
 
-function openOverlay(html, { label = 'Dialog', onMount } = {}) {
+function openOverlay(html, { label = t('dialog'), onMount } = {}) {
   closeOverlay(false);
   overlayReturnFocus = document.activeElement;
   el.overlayRoot.innerHTML = `
     <div class="overlay-backdrop" data-close></div>
     <section class="overlay-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(label)}">
-      <button class="overlay-close" type="button" data-close aria-label="Schließen">
+      <button class="overlay-close" type="button" data-close aria-label="${escapeHtml(t('close'))}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
       ${html}
@@ -624,68 +644,81 @@ function closeOverlay(restoreFocus = true) {
 }
 
 function openHelp() {
+  const block = (h, p) => `<div class="help-block"><strong>${escapeHtml(t(h))}</strong><p>${escapeHtml(t(p))}</p></div>`;
+  const rule = (no, k) => `<li><b>${no}</b><span>${escapeHtml(t(k))}</span></li>`;
   const html = `
-    <p class="overlay-kicker">FELDHANDBUCH // KURZANLEITUNG</p>
-    <h2>So wird gekämpft</h2>
-    <p class="overlay-lead">Ein kleiner Trupp, zwei Aktionen pro Runde, kein Nachschub.</p>
+    <p class="overlay-kicker">${escapeHtml(t('help.kicker'))}</p>
+    <h2>${escapeHtml(t('help.h'))}</h2>
+    <p class="overlay-lead">${escapeHtml(t('help.lead'))}</p>
     <div class="help-grid">
-      <div class="help-block"><strong>Bewegen</strong><p>Einheit antippen. Blau markierte Felder sind erreichbar. Ein Feld antippen, um dorthin zu ziehen.</p></div>
-      <div class="help-block"><strong>Angreifen</strong><p>Gegner antippen, um das Ziel zu wählen. Trefferchance, Deckung und Schaden stehen im Feld. Angriff bestätigen.</p></div>
-      <div class="help-block"><strong>Deckung</strong><p>Kisten und der Datenkern senken die Trefferchance. Stellung halten erhöht die Deckung zusätzlich.</p></div>
-      <div class="help-block"><strong>Sonderaktionen</strong><p>Die Späherin markiert Ziele. Der Techniker legt Drohnen mit einem Störstoß lahm. Beides kostet eine Aktion.</p></div>
+      ${block('help.moveH', 'help.move')}
+      ${block('help.attackH', 'help.attack')}
+      ${block('help.coverH', 'help.cover')}
+      ${block('help.specialH', 'help.special')}
     </div>
-    <h3>Grundregeln</h3>
+    <h3>${escapeHtml(t('help.rulesH'))}</h3>
     <ul class="rule-list">
-      <li><b>01</b><span>Jede Einheit hat zwei Aktionen pro Runde. Bewegung, Angriff und Sonderaktion kosten je eine Aktion.</span></li>
-      <li><b>02</b><span>Deckungsfeuer und Stellung halten beenden alle Aktionen der Einheit für diese Runde.</span></li>
-      <li><b>03</b><span>Zielmarke erhöht die Trefferchance auf das markierte Ziel. Der Störstoß ignoriert Panzerung und lässt den nächsten Gegenzug ausfallen.</span></li>
-      <li><b>04</b><span>Eliminierungsziele sind erfüllt, wenn keine feindliche Einheit mehr aktiv ist. Beim Datenkern muss drei Runden lang eine eigene Einheit auf dem Kern stehen.</span></li>
-      <li><b>05</b><span>Ein Einsatz endet, sobald der Trupp ausfällt oder das Ziel erfüllt ist. Abgeschlossene Sektoren bleiben gesichert.</span></li>
+      ${rule('01', 'help.r1')}
+      ${rule('02', 'help.r2')}
+      ${rule('03', 'help.r3')}
+      ${rule('04', 'help.r4')}
+      ${rule('05', 'help.r5')}
     </ul>
-    <h3>Steuerung</h3>
+    <h3>${escapeHtml(t('help.controlsH'))}</h3>
     <div class="detail-grid">
-      <div><span>Einheit</span><strong>1 – 3</strong></div>
-      <div><span>Zug beenden</span><strong>Leertaste</strong></div>
-      <div><span>Auswahl lösen</span><strong>Esc</strong></div>
-      <div><span>Ziel bestätigen</span><strong>Gegner erneut antippen</strong></div>
+      <div><span>${escapeHtml(t('keys.unit'))}</span><strong>1 – 3</strong></div>
+      <div><span>${escapeHtml(t('keys.endTurn'))}</span><strong>${escapeHtml(t('keys.space'))}</strong></div>
+      <div><span>${escapeHtml(t('keys.deselect'))}</span><strong>Esc</strong></div>
+      <div><span>${escapeHtml(t('keys.confirm'))}</span><strong>${escapeHtml(t('keys.confirmHow'))}</strong></div>
     </div>
     <div class="overlay-actions">
-      <button class="btn btn-primary" type="button" data-close>Verstanden</button>
+      <button class="btn btn-primary" type="button" data-close>${escapeHtml(t('help.ok'))}</button>
     </div>`;
-  openOverlay(html, { label: 'Anleitung' });
+  openOverlay(html, { label: t('help.title') });
 }
 
 function openSettings() {
+  const lang = getLang();
   const html = `
-    <p class="overlay-kicker">SYSTEM // EINSTELLUNGEN</p>
-    <h2>Einsatzparameter</h2>
-    <p class="overlay-lead">Klang und Bewegung lassen sich jederzeit anpassen.</p>
+    <p class="overlay-kicker">${escapeHtml(t('settings.kicker'))}</p>
+    <h2>${escapeHtml(t('settings.h'))}</h2>
+    <p class="overlay-lead">${escapeHtml(t('settings.lead'))}</p>
     <div class="setting-row">
-      <div class="setting-copy"><strong>Klang</strong><small>Prozedurale Effekte für Schüsse, Treffer und Statusänderungen.</small></div>
-      <button class="toggle" type="button" data-setting="sound" aria-pressed="${progress.sound}">${progress.sound ? 'AN' : 'AUS'}</button>
+      <div class="setting-copy"><strong>${escapeHtml(t('settings.lang'))}</strong><small>${escapeHtml(t('settings.langNote'))}</small></div>
+      <button class="toggle" type="button" data-lang aria-pressed="${lang === 'de'}" aria-label="${escapeHtml(t('settings.lang'))}: ${lang === 'de' ? 'Deutsch' : 'English'}">${lang === 'de' ? 'DE' : 'EN'}</button>
     </div>
     <div class="setting-row">
-      <div class="setting-copy"><strong>Bewegung</strong><small>Schnee, Pulsieren und Übergänge. Bei Aktivierung ruhiger.</small></div>
-      <button class="toggle" type="button" data-setting="motion" aria-pressed="${progress.motion}">${progress.motion ? 'AN' : 'AUS'}</button>
+      <div class="setting-copy"><strong>${escapeHtml(t('settings.sound'))}</strong><small>${escapeHtml(t('settings.soundNote'))}</small></div>
+      <button class="toggle" type="button" data-setting="sound" aria-pressed="${progress.sound}">${progress.sound ? t('on') : t('off')}</button>
     </div>
     <div class="setting-row">
-      <div class="setting-copy"><strong>Fortschritt</strong><small>Gesicherte Sektoren und Bestzeiten zurücksetzen.</small></div>
-      <button class="danger-link" type="button" data-reset>Fortschritt löschen</button>
+      <div class="setting-copy"><strong>${escapeHtml(t('settings.motion'))}</strong><small>${escapeHtml(t('settings.motionNote'))}</small></div>
+      <button class="toggle" type="button" data-setting="motion" aria-pressed="${progress.motion}">${progress.motion ? t('on') : t('off')}</button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-copy"><strong>${escapeHtml(t('settings.progress'))}</strong><small>${escapeHtml(t('settings.progressNote'))}</small></div>
+      <button class="danger-link" type="button" data-reset>${escapeHtml(t('settings.reset'))}</button>
     </div>
     <div class="overlay-actions">
-      <button class="btn btn-primary" type="button" data-close>Schließen</button>
+      <button class="btn btn-primary" type="button" data-close>${escapeHtml(t('close'))}</button>
     </div>`;
 
   openOverlay(html, {
-    label: 'Einstellungen',
+    label: t('settings.title'),
     onMount(root) {
+      root.querySelector('[data-lang]')?.addEventListener('click', () => {
+        setLang(getLang() === 'de' ? 'en' : 'de');
+        openSettings();
+        requestAnimationFrame(() => el.overlayRoot.querySelector('[data-lang]')?.focus());
+      });
+
       root.querySelectorAll('[data-setting]').forEach((button) => {
         button.addEventListener('click', () => {
           const setting = button.dataset.setting;
           const value = button.getAttribute('aria-pressed') !== 'true';
           progress = setSetting(setting, value, progress);
           button.setAttribute('aria-pressed', String(value));
-          button.textContent = value ? 'AN' : 'AUS';
+          button.textContent = value ? t('on') : t('off');
           if (setting === 'sound') {
             setAudioEnabled(value);
             if (value) {
@@ -700,14 +733,14 @@ function openSettings() {
       });
 
       root.querySelector('[data-reset]')?.addEventListener('click', () => {
-        const confirmed = window.confirm('Fortschritt wirklich löschen? Alle gesicherten Sektoren und Bestzeiten werden entfernt.');
+        const confirmed = window.confirm(t('settings.resetConfirm'));
         if (!confirmed) return;
         progress = { completed: {}, sound: progress.sound, motion: progress.motion };
         saveProgress(progress);
         selectedMissionId = null;
         renderMenu();
         closeOverlay();
-        showToast('Fortschritt gelöscht.', 'good');
+        showToast(t('toast.progressCleared'), 'good');
       });
     },
   });
@@ -719,7 +752,7 @@ function confirmAbort() {
     return;
   }
   if (game.busy) {
-    showToast('Der Gegenzug läuft noch. Bitte kurz abwarten.', 'warn');
+    showToast(t('toast.waitEnemy'), 'warn');
     return;
   }
   if (game.ended) {
@@ -727,15 +760,15 @@ function confirmAbort() {
     return;
   }
   const html = `
-    <p class="overlay-kicker">EINSATZ ABBRECHEN</p>
-    <h2>Zur Einsatzakte zurück?</h2>
-    <p class="overlay-lead">Der aktuelle Einsatz wird nicht gewertet. Bereits gesicherte Sektoren bleiben erhalten.</p>
+    <p class="overlay-kicker">${escapeHtml(t('abort.kicker'))}</p>
+    <h2>${escapeHtml(t('abort.h'))}</h2>
+    <p class="overlay-lead">${escapeHtml(t('abort.lead'))}</p>
     <div class="overlay-actions">
-      <button class="btn btn-primary" type="button" data-close>Weiterkämpfen</button>
-      <button class="btn btn-quiet" type="button" data-abort>Einsatz abbrechen</button>
+      <button class="btn btn-primary" type="button" data-close>${escapeHtml(t('abort.continue'))}</button>
+      <button class="btn btn-quiet" type="button" data-abort>${escapeHtml(t('game.abort'))}</button>
     </div>`;
   openOverlay(html, {
-    label: 'Einsatz abbrechen',
+    label: t('game.abort'),
     onMount(root) {
       root.querySelector('[data-abort]')?.addEventListener('click', () => {
         closeOverlay(false);
@@ -763,7 +796,7 @@ function bindEvents() {
     const mission = missionById(button.dataset.mission);
     if (!mission) return;
     if (!missionIsUnlocked(mission)) {
-      showToast('Dieser Einsatz ist noch gesperrt.', 'warn');
+      showToast(t('menu.locked'), 'warn');
       return;
     }
     selectedMissionId = mission.id;
@@ -839,7 +872,20 @@ function bindEvents() {
   });
 }
 
+function applyLanguage() {
+  applyStatic(document);
+  if (game) {
+    relabelUnits(game.state);
+    renderTopbar('game');
+    renderGame();
+  } else {
+    renderMenu();
+  }
+}
+
 function init() {
+  applyStatic(document);
+  onLangChange(applyLanguage);
   setAudioEnabled(progress.sound);
   el.body.classList.toggle('reduce-motion', !progress.motion);
   renderer = createRenderer(el.board);

@@ -1,5 +1,6 @@
 // Canvas-Darstellung: Karte, Einheiten, Reichweiten, Effekte, Schnee.
 import { MAPS } from './core/maps.js';
+import { t as tr } from './i18n.js';
 
 const C = {
   bg: '#030b11',
@@ -474,7 +475,7 @@ export function createRenderer(canvas) {
     drawBrackets(target.x, target.y, C.red, 1);
 
     const pct = Math.round(preview.chance * 100);
-    const label = preview.lethal ? `${pct} % · TÖDLICH` : `${pct} % · ${preview.damage} SCHADEN`;
+    const label = preview.lethal ? tr('canvas.lethal', { pct }) : tr('canvas.damage', { pct, dmg: preview.damage });
     ctx.font = '600 10px "IBM Plex Mono", monospace';
     const tw = ctx.measureText(label).width;
     const bw = tw + 12;
@@ -756,7 +757,7 @@ export function createRenderer(canvas) {
       ctx.stroke();
       if (e.damage) drawFloat(to.x, to.y - 12, `-${e.damage}`, C.amber, a);
     } else {
-      drawFloat(to.x, to.y - 12, 'daneben', C.muted, a * 0.9);
+      drawFloat(to.x, to.y - 12, tr('canvas.miss'), C.muted, a * 0.9);
     }
     if (e.killed) drawDeath({ x: e.to.x, y: e.to.y }, p, a);
     ctx.restore();
@@ -787,7 +788,7 @@ export function createRenderer(canvas) {
         ctx.arc(x, y, 4, 0, Math.PI * 2);
         ctx.stroke();
       }
-      drawFloat(c.x, c.y - 14, 'markiert', C.cyan, a);
+      drawFloat(c.x, c.y - 14, tr('canvas.marked'), C.cyan, a);
     }
     ctx.restore();
   }

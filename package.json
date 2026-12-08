@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "FROSTLINIE – kompaktes 2D-Rundentaktik-Gefecht auf Polarstation Polaris 9.",
+  "description": "FROSTLINIE – compact 2D turn-based tactics on polar station Polaris 9.",
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
     "serve": "node tools/serve.mjs 8080",
